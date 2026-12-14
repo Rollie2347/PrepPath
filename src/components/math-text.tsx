@@ -4,12 +4,15 @@ import { WebView } from 'react-native-webview';
 
 import { splitMath, splitTables } from '@shared/math-segments';
 
+import mathPage from '../../assets/web/math.html';
 import { useTheme } from '@/hooks/use-theme';
+import { useWebAsset } from '@/hooks/use-web-asset';
 
-const KATEX = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist';
-
-/** `__text__` marks the underlined portion of an ACT English passage. */
-const UNDERLINE = /__(.+?)__/g;
+/**
+ * `__text__` marks the underlined portion of an ACT English passage. The text must start and end
+ * with a non-underscore, so a fill-in blank such as `______` stays a blank.
+ */
+const UNDERLINE = /__([^_\n](?:[^\n]*?[^_\n])?)__/g;
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -23,16 +26,18 @@ const inlineHtml = (s: string) =>
     )
     .join('');
 
-
 /**
  * Renders question text. Plain strings stay native Text (fast, accessible); strings with
- * $...$ / $$...$$ math go through a KaTeX WebView that reports its height back. Splitting
- * happens here (not KaTeX auto-render) so a money $ in prose is not taken as math.
+ * $...$ / $$...$$ math or tables go through a WebView running the bundled KaTeX page
+ * (assets/web/math.html, offline) that reports its height back. Splitting happens here (not
+ * KaTeX auto-render) so a money $ in prose is not taken as math.
  */
 export function MathText({ children, style }: { children: string; style?: TextStyle }) {
   const theme = useTheme();
-  const [height, setHeight] = useState(24);
+  const page = useWebAsset(mathPage);
+  const [height, setHeight] = useState<number | null>(null);
   const size = style?.fontSize ?? 17;
+  const color = typeof style?.color === 'string' ? style.color : theme.text;
 
   const segments = splitMath(children);
   const blocks = splitTables(children);
@@ -54,39 +59,35 @@ export function MathText({ children, style }: { children: string; style?: TextSt
     );
   }
 
-  const body = blocks
+  const html = blocks
     .map((b) =>
       typeof b === 'string'
         ? inlineHtml(b)
-        : `<table><thead><tr>${b.head.map((c) => `<th>${inlineHtml(c)}</th>`).join('')}</tr></thead><tbody>${b.rows
+        : `<div class="tw"><table><thead><tr>${b.head.map((c) => `<th>${inlineHtml(c)}</th>`).join('')}</tr></thead><tbody>${b.rows
             .map((r) => `<tr>${r.map((c) => `<td>${inlineHtml(c)}</td>`).join('')}</tr>`)
-            .join('')}</tbody></table>`,
+            .join('')}</tbody></table></div>`,
     )
     .join('');
-  const html = `<!doctype html><html><head>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<link rel="stylesheet" href="${KATEX}/katex.min.css">
-<script src="${KATEX}/katex.min.js"></script>
-<style>html,body{margin:0;padding:0;background:transparent;color:${theme.text};
-font:500 ${size}px/1.45 -apple-system,system-ui}#c{white-space:pre-wrap}
-table{border-collapse:collapse;margin:6px 0;font-size:0.88em;white-space:normal}
-th,td{border:1px solid ${theme.backgroundSelected};padding:4px 8px;text-align:center}
-th{font-weight:700}</style></head>
-<body><div id="c">${body}</div><script>
-const c=document.getElementById('c');
-for(const m of c.querySelectorAll('.m')){try{katex.render(m.textContent,m,{displayMode:m.dataset.display==='true',throwOnError:false});}catch(e){}}
-const post=()=>window.ReactNativeWebView.postMessage(String(Math.ceil(c.getBoundingClientRect().height)));
-new ResizeObserver(post).observe(c);post();
-document.fonts&&document.fonts.ready.then(post);
-</script></body></html>`;
+  const payload = JSON.stringify({ html, color, size, weight: String(style?.fontWeight ?? '500'), line: theme.backgroundSelected });
 
+  // Hidden until the page reports its real height, so a half-laid-out box never shows.
+  const box = { height: height ?? Math.round(size * 1.45), opacity: height === null ? 0 : 1, backgroundColor: 'transparent' };
+  if (!page) return <Text style={box} />;
   return (
     <WebView
+      // A new payload reloads the page (the payload is injected before the page's scripts run).
+      key={payload}
       originWhitelist={['*']}
-      source={{ html }}
-      style={{ height, backgroundColor: 'transparent' }}
+      source={{ uri: page }}
+      injectedJavaScriptBeforeContentLoaded={`window.PP=${payload};true;`}
+      style={box}
       scrollEnabled={false}
-      onMessage={(e) => setHeight(Number(e.nativeEvent.data) || height)}
+      showsHorizontalScrollIndicator={false}
+      showsVerticalScrollIndicator={false}
+      onMessage={(e) => {
+        const h = Number(e.nativeEvent.data);
+        if (h > 0) setHeight(h);
+      }}
     />
   );
 }

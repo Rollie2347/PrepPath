@@ -31,6 +31,10 @@ Full plan: `~/.claude/plans/delegated-gliding-whistle.md`. Repo: https://github.
   `npm --prefix functions run build`.
 
 ## Code conventions
+- WebView pages: `web/math` (KaTeX renderer behind `MathText`) and `web/calculator` (graphing calculator: MathQuill
+  input, own keypad, canvas graph; engine in `web/calculator/engine`, tested by Jest). `npm run build:web` inlines
+  everything (KaTeX, fonts, MathQuill, jQuery) into `assets/web/*.html`, which are committed and loaded via expo-asset
+  (`metro.config.js` adds the `html` asset extension). Rebuild after editing `web/`; no network at runtime.
 - `shared/` is the single source of game logic (Elo, selection, score, XP, streak, league, path, quests), imported
   as `@shared/*` in the app; `functions/scripts/sync-shared.js` copies it into `functions/src` at build time
   (the copies are gitignored — edit `shared/`, never the copies).
@@ -59,5 +63,5 @@ answer shuffles). Then `npx tsx --env-file=../../.env publish.ts`. `npx tsx tall
 ## Open work
 Railway Claude tutor (`claude-sonnet-5-5`, ID-token auth, daily cap, SSE, moderation); full-length SAT/ACT mocks
 with SAT module-2 routing; diagnostic placement UI (`placedUnits` currently sent empty); open-licensed bank
-ingest (license research); sound assets; offline KaTeX bundle (MathText uses jsdelivr); choose a LICENSE (none
+ingest (license research); sound assets; choose a LICENSE (none
 yet = all rights reserved); more questions per skill (currently 10–30; aim for 25+ everywhere).

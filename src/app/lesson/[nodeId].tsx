@@ -20,7 +20,7 @@ import { Brand } from '@/constants/theme';
 import { completeLesson, setBookmark } from '@/data/api';
 import { buildLesson } from '@/data/lesson';
 import { useTheme } from '@/hooks/use-theme';
-import { newLine, setCalc } from '@/state/calculator';
+import { preloadCalc } from '@/state/calculator';
 import { useSession } from '@/state/session';
 
 type Kind = CompleteLessonRequest['kind'];
@@ -199,7 +199,7 @@ export default function LessonScreen() {
 function TrickCard({ card, onStart }: { card: StrategyCard; onStart: () => void }) {
   const theme = useTheme();
   const tryIt = () => {
-    setCalc((st) => ({ ...st, lines: card.example.map((t) => newLine(t)) }));
+    preloadCalc(card.example);
     router.push('/calculator');
   };
   return (
